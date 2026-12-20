@@ -1,0 +1,33 @@
+name: 5. Keep Build Loop On
+run-name: Keep Build Loop On (${{ github.ref_name }})
+
+# Daily check that the "4. Build Loop" workflow (which carries the weekly
+# automatic build) is switched on. If anything has switched it off, this turns it
+# back on and marks this run as failed, so GitHub sends an email saying so.
+# Added Dec 2026 after Build Loop was found disabled with no weekly builds.
+on:
+  schedule:
+    - cron: "17 5 * * *" # every day at UTC 05:17
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  keep-on:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Turn Build Loop back on if it was switched off
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          REPO: ${{ github.repository }}
+        run: |
+          state=$(gh api "repos/$REPO/actions/workflows/build_loop.yml" --jq .state)
+          echo "Build Loop workflow state: $state"
+          if [ "$state" = "active" ]; then
+            echo "### Build Loop is on - nothing to do :white_check_mark:" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh api -X PUT "repos/$REPO/actions/workflows/build_loop.yml/enable"
+          echo "### Build Loop was '$state' - switched it back on :warning:" >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::Build Loop had been switched off ($state). It has been turned back on; nothing else to do."
+          exit 1
